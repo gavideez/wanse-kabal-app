@@ -1,0 +1,106 @@
+<!doctype html><html lang="si"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com;style-src 'unsafe-inline' https://fonts.googleapis.com;font-src https://fonts.gstatic.com;img-src 'self' blob: data:;connect-src https://api.github.com">
+<title>වංසෙ කබල්</title><link rel="icon" href="logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&family=Noto+Sans+Sinhala:wght@400;600&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.6/purify.min.js"></script>
+<style>
+:root{--i:#5b4df0;--bg:#eceef6;--t:#283044}*{box-sizing:border-box}
+body{margin:0;font:14px/1.6 Poppins,'Noto Sans Sinhala',sans-serif;background:var(--bg);color:var(--t)}
+[hidden]{display:none!important}
+button,input{font:inherit;border-radius:24px;border:0;padding:10px 18px}button{cursor:pointer;background:#fff;color:var(--t)}
+button.p,nav button.on{background:var(--i);color:#fff}
+#login{min-height:100vh;display:grid;place-items:center;padding:16px;background:linear-gradient(135deg,#f72585,#7b2ff7,#12d6f0)}
+#login form{background:#fff;padding:28px;border-radius:28px;width:min(380px,100%);display:grid;gap:12px}
+#login input{background:var(--bg)}.logo{background:var(--i);border-radius:20px;padding:12px;width:100%;max-width:180px;justify-self:center}
+#app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
+aside{background:#fff;padding:20px;text-align:center}
+nav{display:grid;gap:6px;margin:20px 0}nav button{text-align:left}
+main{padding:24px}#bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}#bar h1{font-size:20px;margin:0 auto 0 0}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:20px}
+#cards button{height:140px;border-radius:14px;color:#fff;font-weight:600;font-size:16px;background:linear-gradient(#62d6e8,#5b4df0)}
+#cards button:nth-child(4n+2){background:linear-gradient(#d98cf0,#6a4dff)}#cards button:nth-child(4n+3){background:linear-gradient(#ff6b81,#ef3050)}#cards button:nth-child(4n){background:linear-gradient(#f0a857,#ff6464)}
+#doc{background:#fff;border-radius:14px;padding:24px;overflow-x:auto}
+#doc:focus{outline:2px solid var(--i)}#doc img{width:100%;margin-bottom:12px;border-radius:8px}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:12px}td,th{border:1px solid #d9dcea;padding:6px;vertical-align:top;min-width:32px}th{background:#efedfe}
+@media(max-width:720px){#app{display:block}aside .logo{max-width:110px}nav{display:flex;overflow-x:auto}nav button{white-space:nowrap}main,#doc{padding:12px}}
+@page{size:A4 landscape;margin:10mm}
+@media print{aside,#bar{display:none!important}#app{display:block}body{background:#fff}main,#doc{padding:0;overflow:visible}table{font-size:9px}td,th{min-width:0;overflow-wrap:anywhere}tr{break-inside:avoid}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style></head><body>
+<div id="login"><form id="f">
+<img class="logo" src="logo.png" alt="වංසෙ කබල්">
+<input id="o" placeholder="Data repo owner (GitHub username)" required>
+<input id="r" placeholder="Data repo name" value="wanse-kabal-data" required>
+<input id="k" type="password" placeholder="GitHub access token" required>
+<button class="p">GitHub එකෙන් Log in වන්න</button><small id="err" role="alert"></small></form></div>
+<div id="app" hidden><aside><img class="logo" src="logo.png" alt=""><div id="who"></div><nav id="nav"></nav><button id="out">Log out</button></aside>
+<main><div id="bar"><h1 id="title"></h1>
+<span id="tools" hidden><button id="edit">වෙනස් කරන්න</button> <button id="add" hidden>+ Row</button> <button id="del" hidden>− Row</button> <button id="save" class="p" hidden>GitHub එකට Save</button> <button id="cancel" hidden>අවලංගු කරන්න</button> <button id="pdf">PDF Download</button></span></div>
+<div id="cards"></div><article id="doc" hidden></article></main></div>
+<script>
+const $=id=>document.getElementById(id);
+let c,list,cur,sha,dirty=false,row,seq=0;
+async function api(path,opt={},raw){
+ const res=await fetch('https://api.github.com'+path,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+c.k,Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json'}});
+ if(!res.ok)throw new Error(res.status);
+ return raw?res.blob():res.json();
+}
+const repo=()=>`/repos/${encodeURIComponent(c.o)}/${encodeURIComponent(c.r)}`;
+async function file(p){const m=await api(repo()+'/contents/'+p);return{sha:m.sha,blob:await api(repo()+'/git/blobs/'+m.sha,{},true)}}
+async function start(){
+ try{
+  const u=await api('/user');
+  list=JSON.parse(await (await file('manifest.json')).blob.text());
+  $('who').textContent=u.login;$('login').hidden=true;$('app').hidden=false;
+  for(const box of [$('nav'),$('cards')]){box.textContent='';for(const d of list){const b=document.createElement('button');b.textContent=d.title;b.dataset.id=d.id;b.onclick=()=>{location.hash=d.id};box.append(b)}}
+  route();
+ }catch(e){sessionStorage.clear();$('err').textContent='Log in වෙන්න බැරි වුණා ('+e.message+'). Token එක, repo නම සහ permission බලන්න.'}
+}
+function mode(on){
+ $('doc').contentEditable=on;for(const i of ['add','del','save','cancel'])$(i).hidden=!on;
+ $('edit').hidden=on||!!cur.pages;$('pdf').hidden=on;dirty=false;row=null;
+}
+async function route(){
+ const n=++seq,d=list.find(x=>x.id===location.hash.slice(1));
+ cur=d;$('cards').hidden=!!d;$('doc').hidden=!d;$('tools').hidden=true;
+ $('title').textContent=d?d.title:'Dashboard';
+ document.title=d?'Wanse Kabal - '+d.title:'වංසෙ කබල්';
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.id===d?.id));
+ if(!d)return;
+ const el=$('doc');el.textContent='Load වෙනවා…';el.contentEditable=false;
+ try{
+  if(d.pages){
+   const blobs=await Promise.all(d.pages.map(p=>file(p)));if(n!==seq)return;
+   el.textContent='';for(const b of blobs){const i=new Image();i.src=URL.createObjectURL(new Blob([b.blob],{type:'image/jpeg'}));el.append(i)}
+  }else{
+   const f=await file(`docs/${d.id}.html`),h=await f.blob.text();if(n!==seq)return;
+   sha=f.sha;el.innerHTML=DOMPurify.sanitize(h);
+  }
+  mode(false);$('tools').hidden=false;
+ }catch(e){el.textContent='Load කරන්න බැරි වුණා ('+e.message+'). Page එක refresh කරන්න.'}
+}
+const leave=()=>!dirty||confirm('Save නොකළ වෙනස්කම් නැති වෙනවා. ඉදිරියට යන්නද?');
+onhashchange=()=>{if(!list)return;if(cur&&location.hash.slice(1)!==cur.id&&!leave()){history.replaceState(0,'','#'+cur.id);return}dirty=false;route()};
+onbeforeunload=e=>{if(dirty)e.preventDefault()};
+$('doc').oninput=()=>dirty=true;
+$('doc').onclick=e=>row=e.target.closest('tr');
+$('edit').onclick=()=>{mode(true);$('doc').focus()};
+$('cancel').onclick=()=>{if(leave()){dirty=false;route()}};
+$('add').onclick=()=>{if(!row)return alert('මුලින් table row එකක් click කරන්න.');const n=row.cloneNode(true);n.querySelectorAll('td,th').forEach(x=>{x.textContent='';x.removeAttribute('rowspan')});row.after(n);dirty=true};
+$('del').onclick=()=>{if(row&&confirm('මේ row එක මකන්නද?')){row.remove();row=null;dirty=true}};
+$('save').onclick=async()=>{
+ $('save').disabled=true;
+ try{
+  const bytes=new TextEncoder().encode(DOMPurify.sanitize($('doc').innerHTML));let s='';for(const b of bytes)s+=String.fromCharCode(b);
+  const out=await api(`${repo()}/contents/docs/${cur.id}.html`,{method:'PUT',body:JSON.stringify({message:'Update '+cur.title,content:btoa(s),sha})});
+  sha=out.content.sha;mode(false);alert('GitHub එකට save වුණා.');
+ }catch(e){alert(e.message==='409'?'වෙන කෙනෙක් මේක වෙනස් කරලා. ඔයාගේ වෙනස්කම් copy කරගෙන refresh කරන්න.':'Save වුණේ නැහැ ('+e.message+'). Token එකේ Contents: Read and write තියෙනවද බලන්න.')}
+ $('save').disabled=false;
+};
+$('pdf').onclick=async()=>{
+ if(!cur.pages)return print();
+ const f=await file('mood/moodboard.pdf'),a=document.createElement('a');a.href=URL.createObjectURL(f.blob);a.download='Wanse_Kabal_Mood_Board.pdf';a.click();
+};
+$('f').onsubmit=e=>{e.preventDefault();c={o:$('o').value.trim(),r:$('r').value.trim(),k:$('k').value.trim()};sessionStorage.setItem('c',JSON.stringify(c));start()};
+$('out').onclick=()=>{if(leave()){dirty=false;sessionStorage.clear();location.href=location.pathname}};
+c=JSON.parse(sessionStorage.getItem('c')||'null');if(c)start();
+</script></body></html>
